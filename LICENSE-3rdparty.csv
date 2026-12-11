@@ -1,0 +1,3 @@
+Component,Origin,License,Copyright
+install-datadog-ci-github-action,https://github.com/step-security/install-datadog-ci-github-action,Apache-2.0,"Copyright 2024 Datadog, Inc.; Copyright 2026-present StepSecurity."
+datadog-ci,https://github.com/DataDog/datadog-ci,Apache-2.0,"Copyright 2020-present Datadog, Inc."
