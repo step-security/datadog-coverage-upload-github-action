@@ -66,6 +66,10 @@ jobs:
 | `version`       | Version of `datadog-ci` to install. Use a major version like `v5` or a specific tag like `v5.6.0` to pin.             | No       | `v5`            |
 | `extra-args`    | Extra args to be passed to the `datadog-ci coverage upload` command. See the [datadog-ci coverage upload docs](https://github.com/DataDog/datadog-ci/blob/master/packages/plugin-coverage/README.md) for available options. | No       |                 |
 
+### Security note: `files` and `extra-args`
+
+`files` and `extra-args` are intentionally expanded unquoted, so they are split into multiple arguments and glob-expanded before being passed to `datadog-ci coverage upload`. The values are passed through environment variables and are never evaluated as shell commands, so this is not shell injection. However, if your workflow sets these inputs from untrusted data (for example a PR title, branch name, or issue body), an attacker could inject additional `datadog-ci` options. Only set `files` and `extra-args` from trusted, static values.
+
 ## Supported platforms
 
 This action supports all platforms supported by the `datadog-ci` standalone binary:
