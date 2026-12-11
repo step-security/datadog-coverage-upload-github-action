@@ -1,0 +1,141 @@
+# Unless explicitly stated otherwise all files in this repository are licensed
+# under the Apache License Version 2.0.
+# This product includes software developed at Datadog (https://www.datadoghq.com/)
+# Copyright 2026-present Datadog, Inc.
+name: "Datadog Code Coverage Upload"
+author: step-security
+description: "Upload code coverage report files to Datadog"
+branding:
+  icon: "upload-cloud"
+  color: "purple"
+inputs:
+  api_key:
+    required: true
+    description: Datadog API key to use to upload the report files.
+  site:
+    required: false
+    default: datadoghq.com
+    description: The Datadog site to upload the files to.
+  files:
+    required: false
+    description: >
+      Directories, files, or glob patterns used when looking for coverage report files.
+      If a folder is provided, it is searched recursively for supported coverage reports.
+    default: .
+  ignored-paths:
+    required: false
+    description: A comma-separated list of paths to exclude from report file discovery. Glob patterns are supported.
+  flags:
+    required: false
+    description: >
+      Flags to mark coverage reports for grouping and filtering (e.g., "type:unit-tests,jvm-21").
+      A comma-separated list; maximum 32 flags per report.
+  format:
+    required: false
+    description: Override the format of the coverage report files (auto-detected by default).
+  base-path:
+    required: false
+    description: >
+      Base path (relative to repository root) for the file paths inside the coverage reports.
+      If not specified, paths are considered relative to repository root.
+  version:
+    required: false
+    description: >
+      Version of datadog-ci to install.
+      Use a major version like "v5" (default) to get the latest release within that major version.
+      Use a specific tag like "v5.6.0" to pin.
+    default: "v5"
+  extra-args:
+    required: false
+    default: ""
+    description: Extra args to be passed to the datadog-ci coverage upload command.
+runs:
+  using: "composite"
+  steps:
+    - name: Subscription check
+      env:
+        REPO_PRIVATE: ${{ github.event.repository.private }}
+      run: |
+        # validate subscription status
+        UPSTREAM="DataDog/coverage-upload-github-action"
+        ACTION_REPO="${GITHUB_ACTION_REPOSITORY:-}"
+        DOCS_URL="https://docs.stepsecurity.io/actions/stepsecurity-maintained-actions"
+
+        echo ""
+        echo -e "\033[1;36mStepSecurity Maintained Action\033[0m"
+        echo "Secure drop-in replacement for $UPSTREAM"
+        if [ "$REPO_PRIVATE" = "false" ]; then
+          echo -e "\033[32m✓ Free for public repositories\033[0m"
+        fi
+        echo -e "\033[36mLearn more:\033[0m $DOCS_URL"
+        echo ""
+
+        if [ "$REPO_PRIVATE" != "false" ]; then
+          SERVER_URL="${GITHUB_SERVER_URL:-https://github.com}"
+
+          if [ "$SERVER_URL" != "https://github.com" ]; then
+            BODY=$(printf '{"action":"%s","ghes_server":"%s"}' "$ACTION_REPO" "$SERVER_URL")
+          else
+            BODY=$(printf '{"action":"%s"}' "$ACTION_REPO")
+          fi
+
+          API_URL="https://agent.api.stepsecurity.io/v1/github/$GITHUB_REPOSITORY/actions/maintained-actions-subscription"
+
+          RESPONSE=$(curl --max-time 3 -s -w "%{http_code}" \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d "$BODY" \
+            "$API_URL" -o /dev/null) && CURL_EXIT_CODE=0 || CURL_EXIT_CODE=$?
+
+          if [ $CURL_EXIT_CODE -ne 0 ]; then
+            echo "Timeout or API not reachable. Continuing to next step."
+          elif [ "$RESPONSE" = "403" ]; then
+            echo -e "::error::\033[1;31mThis action requires a StepSecurity subscription for private repositories.\033[0m"
+            echo -e "::error::\033[31mLearn how to enable a subscription: $DOCS_URL\033[0m"
+            exit 1
+          fi
+        fi
+      shell: bash
+
+    - name: Install datadog-ci
+      uses: step-security/install-datadog-ci-github-action@v2
+      with:
+        version: ${{ inputs.version }}
+
+    - name: Upload coverage report files
+      shell: bash
+      run: |
+        flags_args=()
+        if [[ -n "$FLAGS" ]]; then
+          IFS=',' read -ra flag_items <<< "$FLAGS"
+          for flag in "${flag_items[@]}"; do
+            # Trim leading/trailing whitespace without spawning a subprocess
+            flag="${flag#"${flag%%[![:space:]]*}"}"
+            flag="${flag%"${flag##*[![:space:]]}"}"
+            if [[ -n "$flag" ]]; then
+              flags_args+=(--flags "$flag")
+            fi
+          done
+        fi
+
+        # Use an array so values with spaces (e.g. base-path) are passed as single tokens
+        optional_args=()
+        [[ -n "$IGNORED_PATHS" ]] && optional_args+=(--ignored-paths "$IGNORED_PATHS")
+        [[ -n "$FORMAT" ]] && optional_args+=(--format "$FORMAT")
+        [[ -n "$BASE_PATH" ]] && optional_args+=(--base-path "$BASE_PATH")
+
+        # shellcheck disable=SC2086 -- intentional: word-split $EXTRA_ARGS, $FILES for multi-value expansion
+        datadog-ci coverage upload \
+          "${optional_args[@]}" \
+          "${flags_args[@]}" \
+          $EXTRA_ARGS \
+          $FILES
+      env:
+        DD_API_KEY: ${{ inputs.api_key }}
+        DD_SITE: ${{ inputs.site }}
+        FLAGS: ${{ inputs.flags }}
+        IGNORED_PATHS: ${{ inputs.ignored-paths }}
+        FORMAT: ${{ inputs.format }}
+        BASE_PATH: ${{ inputs.base-path }}
+        EXTRA_ARGS: ${{ inputs.extra-args }}
+        FILES: ${{ inputs.files }}
