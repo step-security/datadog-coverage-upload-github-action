@@ -98,7 +98,7 @@ runs:
       shell: bash
 
     - name: Install datadog-ci
-      uses: step-security/install-datadog-ci-github-action@v2
+      uses: step-security/install-datadog-ci-github-action@f1cbf9b4ab4f35fb1116108e4d042eecb8330462 # v2.0.0
       with:
         version: ${{ inputs.version }}
 
